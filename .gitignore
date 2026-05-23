@@ -1,0 +1,55 @@
+# Environment — never commit secrets
+.git
+.env
+.env.bak
+.claude
+.codex
+
+# logs/junk
+logs/
+*.swp
+
+# node
+node_modules/
+
+# data & distro
+data/
+dist/
+
+# CodeX
+tmp/
+output/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# virtual envs
+.venv/
+venv/
+env/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+
+# macOs
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# AI shtuff
+.claude/
+.claudedoc/
+ai-project-rules.md
+.codex/
