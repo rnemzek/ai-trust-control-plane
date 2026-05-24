@@ -24,6 +24,7 @@ ai-trust-control-plane/
 │   ├── __init__.py
 │   ├── main.py          # FastAPI application entrypoint
 │   ├── config.py        # Environment variables (Supabase URL, API Keys)
+│   ├── logging_utils.py # Structured JSON logging interface
 │   ├── api/             # HTTP Route Handlers
 │   │   ├── auth.py      # Client Onboarding / Auth
 │   │   ├── agents.py    # Agent Registration & Requests
@@ -37,7 +38,9 @@ ai-trust-control-plane/
 │   │   └── composio_adapter.py # Composio integration adapter
 │   └── database/        # Data Access Layer (Decoupled)
 │       ├── base.py      # Database Interface / Session
-│       └── repository.py# Postgres CRUD operations
+│       ├── repository.py# Postgres CRUD operations
+│       └── migrations/  # Raw PostgreSQL DDL schemas
+│           └── 001_initial_schema.sql  # clients, agents, audit_ledger
 ├── requirements.txt
 └── CLAUDE.md            # Claude Code instructions
 

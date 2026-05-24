@@ -1,0 +1,160 @@
+services:
+  # Relational Database
+  ai-tcp-db:
+    image: postgres:15-alpine
+    container_name: ai-tcp-db
+    restart: always
+    environment:
+      POSTGRES_USER: tcp_admin
+      POSTGRES_PASSWORD: tcp_local_password
+      POSTGRES_DB: ai_trust_db
+    ports:
+      - "5439:5432"
+    volumes:
+      - ai_tcp_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tcp_admin -d ai_trust_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ai-tcp-network
+
+  # Message Broker & Stream Bus
+  ai-tcp-cache:
+    image: redis:7-alpine
+    container_name: ai-tcp-cache
+    restart: always
+    ports:
+      - "6389:6379"
+    volumes:
+      - ai_tcp_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ai-tcp-network
+
+  # 1. Edge/Gateway Microservice
+  ai-tcp-gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: ai-tcp-gateway
+    restart: always
+    ports:
+      - "8100:8100" # Shifted high to completely dodge your 8000-8006 footprint
+    environment:
+      - SERVICE_NAME=ai-tcp-gateway
+      - DATABASE_URL=postgresql://tcp_admin:tcp_local_password@ai-tcp-db:5432/ai_trust_db
+      - REDIS_URL=redis://ai-tcp-cache:6379/0
+      - PORT=8100
+      # Admin "eye candy" surfaces (UOW 04). Leave ADMIN_SHELL_TOKEN unset for
+      # open local dev; set it to gate the browser terminal behind a secret.
+      - ADMIN_SHELL_ENABLED=true
+      - ADMIN_SHELL_CWD=/tmp
+      - COST_PER_1K_TOKENS=0.003
+    depends_on:
+      ai-tcp-db:
+        condition: service_healthy
+      ai-tcp-cache:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8100/healthz').status==200 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ai-tcp-network
+
+  # 2. Policy Service Worker
+  ai-tcp-policy-service:
+    build:
+      context: .
+      dockerfile: services/policy/Dockerfile
+    container_name: ai-tcp-policy-service
+    restart: always
+    environment:
+      - SERVICE_NAME=ai-tcp-policy
+      - REDIS_URL=redis://ai-tcp-cache:6379/0
+    depends_on:
+      ai-tcp-cache:
+        condition: service_healthy
+    networks:
+      - ai-tcp-network
+
+  # 3. Integrations Service Worker
+  ai-tcp-integrations-service:
+    build:
+      context: .
+      dockerfile: services/integrations/Dockerfile
+    container_name: ai-tcp-integrations-service
+    restart: always
+    environment:
+      - SERVICE_NAME=ai-tcp-integrations
+      - REDIS_URL=redis://ai-tcp-cache:6379/0
+    depends_on:
+      ai-tcp-cache:
+        condition: service_healthy
+    networks:
+      - ai-tcp-network
+
+  # 4. Workflow Orchestration + DLQ Reaper Worker (UOW 05)
+  ai-tcp-workflow-service:
+    build:
+      context: .
+      dockerfile: services/workflow/Dockerfile
+    container_name: ai-tcp-workflow-service
+    restart: always
+    environment:
+      - SERVICE_NAME=ai-tcp-workflow
+      - REDIS_URL=redis://ai-tcp-cache:6379/0
+      - DATABASE_URL=postgresql://tcp_admin:tcp_local_password@ai-tcp-db:5432/ai_trust_db
+      # DLQ reaper boundaries (Task 5.3). Sweep often locally; expire AWAITING
+      # approvals after 24h and any other stalled state after 48h.
+      - APPROVAL_TIMEOUT_SECONDS=86400
+      - STALE_TIMEOUT_SECONDS=172800
+      - REAPER_INTERVAL_SECONDS=300
+      - MAX_DELIVERY_ATTEMPTS=5
+    depends_on:
+      ai-tcp-cache:
+        condition: service_healthy
+      ai-tcp-db:
+        condition: service_healthy
+    networks:
+      - ai-tcp-network
+
+  # 5. Standalone Frontend (Vite dev server, proxies to the gateway)
+  ai-tcp-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-tcp-frontend
+    restart: always
+    ports:
+      - "8180:8180" # Isolated UI port, well clear of the API surface
+    environment:
+      # In-network gateway URL; the Vite proxy forwards /v1 + /healthz + WS here.
+      - GATEWAY_URL=http://ai-tcp-gateway:8100
+    depends_on:
+      ai-tcp-gateway:
+        condition: service_healthy
+    networks:
+      - ai-tcp-network
+
+volumes:
+  ai_tcp_db_data:
+    name: ai-tcp-db-data
+  ai_tcp_redis_data:
+    name: ai-tcp-redis-data
+
+networks:
+  ai-tcp-network:
+    name: ai-tcp-network
