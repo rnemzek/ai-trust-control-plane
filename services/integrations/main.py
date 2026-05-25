@@ -30,7 +30,22 @@ logger = logging.getLogger("integrations")
 
 GROUP = "integrations-workers"
 
-# Optional concrete provider; left None to run in simulation mode locally.
+
+def _build_provider() -> BaseToolProvider | None:
+    """Select the live Composio provider when keyed, else simulation mode."""
+    if not settings.composio_api_key:
+        return None
+    from services.integrations.composio_adapter import build_composio_provider
+
+    return build_composio_provider(
+        api_key=settings.composio_api_key,
+        entity_id=settings.composio_entity_id,
+    )
+
+
+# Concrete provider when COMPOSIO_API_KEY is configured; None => simulation.
+# Built lazily in run() (not at import) so importing the worker stays side-effect
+# free for tests and never instantiates the live SDK before the worker starts.
 provider: BaseToolProvider | None = None
 
 
@@ -88,6 +103,8 @@ async def _process(broker: RedisStreamBroker, payload: dict) -> None:
 
 
 async def run() -> None:
+    global provider
+    provider = _build_provider()
     broker = RedisStreamBroker(settings.redis_url)
     await _connect_with_retry(broker)
     log_event(
@@ -97,6 +114,7 @@ async def run() -> None:
         result_stream=settings.result_stream,
         group=GROUP,
         consumer=settings.service_name,
+        mode=("live:composio" if provider is not None else "simulation"),
     )
     try:
         async for message in broker.consume(

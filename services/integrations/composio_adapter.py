@@ -140,11 +140,11 @@ class ComposioToolProvider(BaseToolProvider):
             return self._client
         try:
             from composio import ComposioToolSet  # type: ignore
-        except ImportError as exc:  # pragma: no cover - depends on env
-            raise RuntimeError(
-                "composio is not installed; inject a SupportsComposio client "
-                "or `pip install composio-core`."
-            ) from exc
+        except ImportError:  # pragma: no cover - depends on env
+            # Composio v3 (the ``composio`` >=1.0 client) dropped ``ComposioToolSet``;
+            # fall back to the v3 shim so callers don't need the legacy SDK.
+            self._client = ComposioV3Client()
+            return self._client
         self._client = ComposioToolSet()
         return self._client
 
@@ -184,3 +184,92 @@ class ComposioToolProvider(BaseToolProvider):
         return _map_execution_result(
             request.transaction_id, request.tool_name, raw, duration_ms
         )
+
+
+def _to_dict(obj: Any) -> dict[str, Any]:
+    """Best-effort coerce a Pydantic model / SDK object into a plain dict."""
+    if isinstance(obj, dict):
+        return obj
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump()
+    return dict(obj)
+
+
+class ComposioV3Client:
+    """Adapts the Composio **v3** client (``composio`` >=1.0) to
+    :class:`SupportsComposio`.
+
+    The legacy ``ComposioToolSet`` (``get_action_schemas`` / ``execute_action``)
+    was removed in v3 in favor of a ``Composio()`` client exposing
+    ``tools.get_raw_composio_tools`` / ``tools.execute`` with different shapes.
+    This shim re-exposes the two legacy methods the adapter depends on, mapping
+    the entity concept onto v3's ``user_id`` and normalizing responses back to
+    the ``{successful, data, error}`` shape :func:`_map_execution_result` reads.
+
+    The real SDK is imported lazily so importing this module never requires the
+    ``composio`` package to be installed.
+    """
+
+    def __init__(self, client: Any | None = None, api_key: str | None = None) -> None:
+        self._client = client
+        self._api_key = api_key
+
+    def _resolve(self) -> Any:
+        if self._client is not None:
+            return self._client
+        try:
+            from composio import Composio  # type: ignore
+        except ImportError as exc:  # pragma: no cover - depends on env
+            raise RuntimeError(
+                "composio (v3) is not installed; `pip install composio`."
+            ) from exc
+        # api_key falls back to the COMPOSIO_API_KEY env var inside the SDK.
+        self._client = Composio(api_key=self._api_key) if self._api_key else Composio()
+        return self._client
+
+    def get_action_schemas(self, actions: list[str] | None = None) -> list[Any]:
+        """Return raw v3 tool schemas mapped onto the legacy schema shape."""
+        client = self._resolve()
+        raw = client.tools.get_raw_composio_tools(tools=actions)
+        schemas: list[dict[str, Any]] = []
+        for tool in raw:
+            td = _to_dict(tool)
+            toolkit = _to_dict(td.get("toolkit") or {})
+            schemas.append(
+                {
+                    # v3 dispatches on ``slug``; expose it as the legacy ``name``.
+                    "name": td.get("slug") or td.get("name"),
+                    "description": td.get("description", "") or "",
+                    "parameters": td.get("input_parameters") or {},
+                    "tags": td.get("tags") or [],
+                    "appName": toolkit.get("slug") or toolkit.get("name"),
+                }
+            )
+        return schemas
+
+    def execute_action(
+        self, action: str, params: dict[str, Any], entity_id: str = "default"
+    ) -> dict[str, Any]:
+        """Execute via the v3 client, returning the legacy result envelope."""
+        client = self._resolve()
+        resp = client.tools.execute(
+            action,
+            params or {},
+            # The legacy "entity" is v3's per-user account scope; Composio
+            # resolves the connected account for the action's toolkit from it.
+            user_id=entity_id,
+            # Manual execution requires an explicit toolkit version; skipping the
+            # check pins "whatever is current". Production should set
+            # COMPOSIO_TOOLKIT_VERSION_<TOOLKIT> instead.
+            dangerously_skip_version_check=True,
+        )
+        return _to_dict(resp)
+
+
+def build_composio_provider(
+    api_key: str | None = None, entity_id: str = "default"
+) -> ComposioToolProvider:
+    """Construct a live Composio provider backed by the v3 client shim."""
+    return ComposioToolProvider(
+        client=ComposioV3Client(api_key=api_key), entity_id=entity_id
+    )

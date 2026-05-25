@@ -63,6 +63,12 @@ class ServiceSettings(BaseSettings):
     # Audit ledger retention boundary (days) for the temporal purge.
     audit_retention_days: int = Field(default=90)
 
+    # Live tool provider (Composio). When the API key is set the integrations
+    # worker swaps simulation mode for the real provider; the entity id is the
+    # per-user account scope Composio resolves connected accounts from.
+    composio_api_key: str | None = Field(default=None)
+    composio_entity_id: str = Field(default="default")
+
     # Admin "eye candy" surfaces (UOW 04)
     # Browser terminal (WS /v1/admin/shell): the constrained pty backend.
     admin_shell_enabled: bool = Field(default=True)

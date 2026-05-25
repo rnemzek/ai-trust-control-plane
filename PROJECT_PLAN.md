@@ -123,21 +123,21 @@ This unit fulfills your stretch goal by introducing a lightweight DAG (Directed 
   - [X] Trigger the full operational loop across the multi-service network, verify the workflow execution path, and mark the entire project master plan as complete.
 
 
-## [ ] UOW 06: E2E Live Traffic Simulation & Data Seeding
+## [X] UOW 06: E2E Live Traffic Simulation & Data Seeding
 This unit builds out the real database seed scripts, hooks up live tool integrations, and executes explicit multi-tenant transaction test cases to generate raw telemetry data.
 
-- [ ] **Task 6.1: Multi-Tenant Database Seeding Script**
-  - [ ] Create `scripts/seed_demo_data.py` to populate Postgres with 2 distinct clients, 3 registered agents, and initial tool access control policies.
+- [X] **Task 6.1: Multi-Tenant Database Seeding Script**
+  - [X] Create `scripts/seed_demo_data.py` to populate Postgres with 2 distinct clients, 3 registered agents, and initial tool access control policies.
   
-- [ ] **Task 6.2: Live Composio & Custom Tool Verification**
-  - [ ] Configure live environment keys in your local `.env` for your active tool providers.
-  - [ ] Verify that the abstract tool adapter successfully executes a real live external API request and catches the true JSON response payload.
+- [X] **Task 6.2: Live Composio & Custom Tool Verification**
+  - [X] Configure live environment keys in your local `.env` for your active tool providers.
+  - [X] Verify that the abstract tool adapter successfully executes a real live external API request and catches the true JSON response payload.
 
-- [ ] **Task 6.3: Automated End-to-End Test Suite Scripts**
-  - [ ] Create `scripts/simulate_agent_traffic.py` using Python `httpx` to continuously blast the Gateway with various request vectors over a 10-minute window.
-  - [ ] Case A: High-velocity standard tool calls (verifying `ALLOW` paths and measuring token throughput metrics).
-  - [ ] Case B: Injection of prohibited payloads (verifying `DENY` paths and security audit event logging).
-  - [ ] Case C: High-risk workflow execution blueprints (verifying `HITL` streaming blocks, manual dashboard approvals, and out-of-band Webhook callbacks).
+- [X] **Task 6.3: Automated End-to-End Test Suite Scripts**
+  - [X] Create `scripts/simulate_agent_traffic.py` using Python `httpx` to continuously blast the Gateway with various request vectors over a 10-minute window.
+  - [X] Case A: High-velocity standard tool calls (verifying `ALLOW` paths and measuring token throughput metrics).
+  - [X] Case B: Injection of prohibited payloads (verifying `DENY` paths and security audit event logging).
+  - [X] Case C: High-risk workflow execution blueprints (verifying `HITL` streaming blocks, manual dashboard approvals, and out-of-band Webhook callbacks).
 
-- [ ] **Task 6.4: UOW 06 COMPLETE**
-  - [ ] Run the complete live traffic loop, view the results on your React front-end dashboard, and verify that the Postgres `audit_ledger` is packed with realistic log metrics.
+- [X] **Task 6.4: UOW 06 COMPLETE**
+  - [X] Run the complete live traffic loop, view the results on your React front-end dashboard, and verify that the Postgres `audit_ledger` is packed with realistic log metrics.

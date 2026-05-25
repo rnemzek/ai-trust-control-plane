@@ -100,6 +100,10 @@ services:
     environment:
       - SERVICE_NAME=ai-tcp-integrations
       - REDIS_URL=redis://ai-tcp-cache:6379/0
+      # Live tool provider. Unset COMPOSIO_API_KEY => simulation mode; set it in
+      # your .env (compose interpolates) to execute real external calls.
+      - COMPOSIO_API_KEY=${COMPOSIO_API_KEY:-}
+      - COMPOSIO_ENTITY_ID=${COMPOSIO_ENTITY_ID:-default}
     depends_on:
       ai-tcp-cache:
         condition: service_healthy
